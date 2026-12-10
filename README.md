@@ -32,14 +32,22 @@ Night Watch is one HTTPS service for Byte City Bank. It puts each night's out-of
 
 ## Architecture
 
-```
-POST /decide → validation → per-night Session → rule engine → decision pipeline → stored response
-                 (400s)      (seq order, 1500 ms     (compiled rules,   (frozen → funds → rules →
-                              gap, duplicates/409)    facts/features)    hold capacity → freeze → apply)
+```mermaid
+flowchart TB
+    G["Grader"] -->|"POST /decide"| V["Validation<br/>400 errors, no state change"]
+    V --> S["Per-night Session<br/>seq order · 1500 ms gap · duplicates / 409"]
+    S --> P["Decision pipeline<br/>frozen → funds → rules → hold capacity → freeze → apply"]
+    P --> E["Rule engine<br/>compiled rules · facts / features"]
+    E --> P
+    P -->|"JSON decision"| G
 
-English rule → deterministic compiler ──(low confidence)──▶ LLM chain → keyword-table check
-                    │                                          └─ failure → parser result kept
-                    └──▶ cached rule JSON {when, then, stop}
+    R["English rule text<br/>(SESSION_START / RULES_UPDATE)"] --> C["Deterministic compiler"]
+    C -->|"confident"| J["Cached rule JSON<br/>when · then · stop"]
+    C -->|"low confidence"| L["LLM chain<br/>Cerebras → Groq (gpt-oss-120b)"]
+    L --> K{"Keyword-table check"}
+    K -->|"valid"| J
+    K -->|"invalid / failure"| F["Parser result kept"] --> J
+    J --> E
 ```
 
 - **One worker, state in memory.** Each `session_id` has its own `Session`; one drain task per night processes events strictly in seq order, so balances never race.
