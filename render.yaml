@@ -4,10 +4,18 @@ services:
     runtime: docker
     plan: free
     healthCheckPath: /health
-    autoDeploy: true
+    # Off on purpose: a redeploy restarts the process and wipes in-memory nights.
+    # Deploy manually, and never during the evaluation window.
+    autoDeploy: false
     envVars:
       - key: LOG_LEVEL
         value: WARNING
-      # Optional LLM fallback for rule texts the parser is unsure about:
-      # - key: ANTHROPIC_API_KEY
-      #   sync: false
+      # Optional LLM fallback (values are entered in the Render dashboard, never committed)
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_BASE_URL
+        value: https://api.cerebras.ai/v1
+      - key: OPENAI_MODEL
+        sync: false
+      - key: LLM_TIMEOUT_S
+        value: "3"

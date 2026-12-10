@@ -1,7 +1,7 @@
 """Edge-case suite for Night Watch: runs every case against a live server over HTTP
 and writes a Markdown report (PASS/FAIL per case, with expected vs actual).
 
-usage: python tests/edge_cases.py [BASE_URL] [--out EDGE_CASE_REPORT.md]
+usage: python tests/edge_cases.py [BASE_URL] [--out docs/reports/EDGE_CASE_REPORT.md]
 
 Stdlib only. Every case uses its own fresh session_id, so the suite is repeatable
 against a local server or the deployed URL. Expected values come from the official
@@ -1211,7 +1211,7 @@ def report(base, results, wall):
 
     L.append("## By-design deviations\n")
     L.append("These cases test choices where the spec is silent or allows more than one answer. "
-             "They assert the project's documented behaviour (see IMPLEMENTATION_PLAN.md §6), so a pass "
+             "They assert the project's documented behaviour (see docs/IMPLEMENTATION_PLAN.md §6), so a pass "
              "means \"works as designed\", not \"confirmed by the grader\".\n")
     L.append("| ID | Behaviour | Why |\n|---|---|---|")
     for r in results:
@@ -1224,7 +1224,7 @@ def report(base, results, wall):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("base", nargs="?", default="http://127.0.0.1:8000")
-    ap.add_argument("--out", default="EDGE_CASE_REPORT.md")
+    ap.add_argument("--out", default="docs/reports/EDGE_CASE_REPORT.md")
     ap.add_argument("--workers", type=int, default=8)
     a = ap.parse_args()
     base = a.base.rstrip("/")

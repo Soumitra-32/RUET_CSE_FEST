@@ -1,7 +1,7 @@
 # AGENTS.md: guide for LLMs and agents working on Night Watch
 
 Night Watch is a real-time bank fraud rule engine (RUET CSE Fest 2K27 hackathon).
-Spec: `IMPLEMENTATION_PLAN.md` (summary and design decisions). The original PDFs are the source of truth.
+Spec: `docs/IMPLEMENTATION_PLAN.md` (summary and design decisions). The original PDFs are the source of truth.
 
 ## Map
 - `app/server.py`: ASGI entry (`app.server:app`), `/health`, `/decide`
@@ -11,8 +11,10 @@ Spec: `IMPLEMENTATION_PLAN.md` (summary and design decisions). The original PDFs
 - `app/features.py`: computes features and built-in facts from history
 - `app/evaluator.py`: strict condition evaluation
 - `app/rulecompiler.py`: English rule text → `{when, decision, reason, freeze, stop}`
-- `app/llm.py`: optional LLM fallback (needs `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`)
-- `tests/`: pytest suites, `replay.py` (grades a Night JSON against a URL), `loadtest.py`
+- `app/llm.py`: optional LLM fallback, provider chain (see `.env.example`)
+- `app/phrase_dictionary.py`: test-only data of accepted wordings
+- `tests/`: pytest suites, `replay.py` (grades a Night JSON against a URL), `loadtest.py`, `edge_cases.py`, `blackbox/`
+- `docs/`: plan, requirements, architecture; `docs/reports/`: generated reports
 
 ## Invariants (do not break)
 1. Exactly one uvicorn worker. State is in memory.

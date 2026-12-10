@@ -1,24 +1,67 @@
 """Optional LLM fallback for rule texts the deterministic parser is unsure about.
 
-Enabled only when ANTHROPIC_API_KEY (or OPENAI_API_KEY) is set. Uses stdlib urllib
-in a worker thread, so there are no extra dependencies. Output is validated against
-the keyword table before it is trusted.
+Enabled only when an API key is set. Uses stdlib urllib in a worker thread, so there
+are no extra dependencies. Output is validated against the keyword table before it is
+trusted.
+
+Provider chain (tried in this order; the next one is used when one fails):
+  ANTHROPIC_API_KEY [+ ANTHROPIC_MODEL]                       optional, first if set
+  OPENAI_API_KEY    + OPENAI_BASE_URL    + OPENAI_MODEL       provider 1 (any OpenAI-compatible API)
+  OPENAI_API_KEY_2  + OPENAI_BASE_URL_2  + OPENAI_MODEL_2     provider 2
+  OPENAI_API_KEY_3  + OPENAI_BASE_URL_3  + OPENAI_MODEL_3     provider 3 (up to _5)
+A provider is skipped on a rate limit (429), server error, auth error, timeout or network
+error. After a 429 it rests for its Retry-After (default 10 s, max 60 s); after an auth
+error for 60 s. The whole chain shares one LLM_TIMEOUT_S budget, so a rule compile can
+never push a request past the grader's 8 s limit. If every provider fails, the parser's
+own result is used.
 """
 from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import re
+import threading
+import time
+import urllib.error
 import urllib.request
 
 from .keywords import BUILTIN_FACTS, DECISIONS, FEATURES, OPERATORS, REASONS, is_known_fact
 
 TIMEOUT_S = float(os.environ.get("LLM_TIMEOUT_S", "5.5"))
+MAX_PROVIDERS = 5
+log = logging.getLogger("nightwatch.llm")
+
+_cooldown: dict[str, float] = {}   # provider name -> monotonic time it may be used again
+_cool_lock = threading.Lock()
+
+
+class LLMUnavailable(Exception):
+    """Every provider in the chain failed or is resting."""
+
+
+def providers() -> list[dict]:
+    """The configured provider chain, read from the environment at call time."""
+    out = []
+    if os.environ.get("ANTHROPIC_API_KEY", "").strip():
+        out.append({"name": "anthropic", "kind": "anthropic", "key": os.environ["ANTHROPIC_API_KEY"].strip(),
+                    "model": os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-4-5").strip(),
+                    "url": "https://api.anthropic.com/v1/messages"})
+    for i in range(1, MAX_PROVIDERS + 1):
+        sfx = "" if i == 1 else f"_{i}"
+        key = os.environ.get("OPENAI_API_KEY" + sfx, "").strip()
+        if not key:
+            continue
+        base = (os.environ.get("OPENAI_BASE_URL" + sfx) or "https://api.openai.com/v1").strip().rstrip("/")
+        out.append({"name": f"provider{i}({base.split('//')[-1].split('/')[0]})", "kind": "openai", "key": key,
+                    "model": (os.environ.get("OPENAI_MODEL" + sfx) or "gpt-4o-mini").strip(),
+                    "url": base + "/chat/completions"})
+    return out
 
 
 def available() -> bool:
-    return bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("OPENAI_API_KEY"))
+    return bool(providers())
 
 
 def _feature_lines():
@@ -51,28 +94,69 @@ If the text mentions anything not defined here (a risk score, a window not liste
 """
 
 
-def _post(url, headers, payload):
+def _post(url, headers, payload, timeout):
+    headers = dict(headers, **{"User-Agent": "night-watch"})
     req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers=headers, method="POST")
-    with urllib.request.urlopen(req, timeout=TIMEOUT_S) as r:
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read())
 
 
-def _call(text: str) -> str:
-    if os.environ.get("ANTHROPIC_API_KEY"):
-        model = os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-4-5")
-        res = _post("https://api.anthropic.com/v1/messages",
-                    {"x-api-key": os.environ["ANTHROPIC_API_KEY"], "anthropic-version": "2023-06-01",
-                     "content-type": "application/json"},
-                    {"model": model, "max_tokens": 1500, "temperature": 0, "system": SYSTEM,
-                     "messages": [{"role": "user", "content": text}]})
+def _call_one(p: dict, text: str, timeout: float) -> str:
+    if p["kind"] == "anthropic":
+        res = _post(p["url"], {"x-api-key": p["key"], "anthropic-version": "2023-06-01",
+                               "content-type": "application/json"},
+                    {"model": p["model"], "max_tokens": 1500, "temperature": 0, "system": SYSTEM,
+                     "messages": [{"role": "user", "content": text}]}, timeout)
         return "".join(b.get("text", "") for b in res.get("content", []))
-    base = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1")
-    model = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
-    res = _post(base.rstrip("/") + "/chat/completions",
-                {"Authorization": f"Bearer {os.environ['OPENAI_API_KEY']}", "content-type": "application/json"},
-                {"model": model, "temperature": 0,
-                 "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": text}]})
+    res = _post(p["url"], {"Authorization": f"Bearer {p['key']}", "content-type": "application/json"},
+                {"model": p["model"], "temperature": 0,
+                 "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": text}]}, timeout)
     return res["choices"][0]["message"]["content"]
+
+
+def _rest(name: str, seconds: float):
+    with _cool_lock:
+        _cooldown[name] = max(_cooldown.get(name, 0.0), time.monotonic() + seconds)
+
+
+def _resting(name: str) -> bool:
+    with _cool_lock:
+        return _cooldown.get(name, 0.0) > time.monotonic()
+
+
+def _retry_after(e: urllib.error.HTTPError) -> float:
+    try:
+        return min(60.0, max(1.0, float(e.headers.get("Retry-After", "10"))))
+    except (TypeError, ValueError):
+        return 10.0
+
+
+def _call(text: str) -> str:
+    """Try each provider in order until one answers, within one shared TIMEOUT_S budget."""
+    deadline = time.monotonic() + TIMEOUT_S
+    errors = []
+    for p in providers():
+        if _resting(p["name"]):
+            errors.append(f"{p['name']}: resting")
+            continue
+        left = deadline - time.monotonic()
+        if left < 0.3:
+            errors.append("time budget used up")
+            break
+        try:
+            out = _call_one(p, text, left)
+            log.info("llm answered by %s (%s)", p["name"], p["model"])
+            return out
+        except urllib.error.HTTPError as e:
+            if e.code == 429:
+                _rest(p["name"], _retry_after(e))
+            elif e.code in (401, 403):
+                _rest(p["name"], 60.0)
+            errors.append(f"{p['name']}: HTTP {e.code}")
+        except Exception as e:  # timeout, connection error, bad response shape
+            errors.append(f"{p['name']}: {type(e).__name__}")
+        log.warning("llm provider failed, trying next: %s", errors[-1])
+    raise LLMUnavailable("; ".join(errors) or "no provider configured")
 
 
 def _valid_cond(c, depth=0) -> bool:

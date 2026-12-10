@@ -8,3 +8,12 @@ venv/
 _to_delete/
 .github/modernize/
 graphify-out/cache/
+!.env.example
+
+# competition source documents (kept locally, not redistributed)
+*.pdf
+
+# graphify output cache / editor files
+.vscode/
+.idea/
+*.log
