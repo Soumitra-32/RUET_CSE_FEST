@@ -5,10 +5,9 @@ One HTTPS service that: puts each night's out-of-order event stream back in orde
 
 | Submission item | Value |
 |---|---|
-| Base URL | `https://<your-service>.onrender.com` *(fill in; no trailing slash)* |
+| Base URL | https://night-watch-ivp6.onrender.com |
 | Repository | https://github.com/Soumitra-32/RUET_CSE_FEST |
-| Explanation video | `<video link>` *(fill in)* |
-| Team | `<team name>` |
+| Team | Ju_DynastyX |
 
 ## Architecture
 ```
@@ -119,7 +118,7 @@ python -m pytest -q tests/                                   # 120 passed
 python tests/replay.py http://localhost:8000                 # Night 0: 46/46 checks passed
 python tests/loadtest.py http://localhost:8000               # 20 nights × 30-request bursts: errors=0, balances equal
 # against the deployed service:
-python tests/replay.py https://<your-service>.onrender.com
+python tests/replay.py https://night-watch-ivp6.onrender.com
 ```
 `replay.py` uses a fresh session id each run, sends out-of-order waves concurrently (50 ms stagger) like the judge, and grades status, decision, reason_codes, matched_rules, actions, balance_after and every fact.
 
@@ -129,8 +128,8 @@ python tests/replay.py https://<your-service>.onrender.com
 2. Environment tab (optional): add `OPENAI_API_KEY` and `OPENAI_MODEL` as secret values; `OPENAI_BASE_URL` (Cerebras) and `LLM_TIMEOUT_S=3` are prefilled.
 3. Deploy, then verify from outside your network:
    ```bash
-   curl https://<your-service>.onrender.com/health
-   python tests/replay.py https://<your-service>.onrender.com     # expect 46/46
+   curl https://night-watch-ivp6.onrender.com/health
+   python tests/replay.py https://night-watch-ivp6.onrender.com     # expect 46/46
    ```
 4. Free services sleep after ~15 min idle — ping `GET /health` every 5 minutes (e.g. UptimeRobot) through the whole 48-hour evaluation window.
 5. `autoDeploy` is off. Do not redeploy or push after 10:00 PM on 10 December: a restart wipes in-memory nights, and the rulebook forbids changes after the deadline.
