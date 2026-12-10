@@ -9,6 +9,7 @@ Night Watch is one HTTPS service for Byte City Bank. It puts each night's out-of
 | **Base URL** | https://night-watch-ivp6.onrender.com |
 | **Repository** | https://github.com/Soumitra-32/RUET_CSE_FEST |
 | **Team** | Ju_DynastyX |
+| **Explanation video** | https://www.youtube.com/watch?v=cvDXlAUPJxM |
 
 ## AI tools used
 
