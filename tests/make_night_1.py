@@ -14,9 +14,9 @@ def tr(seq, m, cp, amt):
 ACK = {"decision": "ACK", "reason_codes": ["NONE"], "matched_rules": [], "actions": []}
 rules = {"version": "R-1", "default": {"decision": "APPROVE", "reason": "NONE"}, "rules": [
  {"id": "R-BIG", "priority": 10, "enabled": True,
-  "text": "Decline a transfer of 60000 Taka or more as mule activity."},
+  "text": "Decline a transfer of 60000 Taka or more as mule activity, and keep checking the rest."},
  {"id": "R-NEW", "priority": 20, "enabled": True,
-  "text": "Hold a transfer to a payee this customer has never paid before when the amount is at least 20000 Taka, as a social engineering scam."}]}
+  "text": "Hold a transfer to a payee this customer has never paid before when the amount is at least 20000 Taka, as a social engineering scam, and keep checking the rest."}]}
 start = base(1, 0, "SESSION_START", config={"night_start": hm(0), "night_end": "2026-12-11T04:00:00+06:00",
    "hold_capacity_per_hour": 5, "gap_timeout_ms": 1500,
    "accounts": [{"account_id": "A-1", "customer_id": "C-1", "balance": 100000}], "rules": rules})

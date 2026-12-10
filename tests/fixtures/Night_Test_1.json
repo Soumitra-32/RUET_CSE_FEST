@@ -44,13 +44,13 @@
         "id": "R-BIG",
         "priority": 10,
         "enabled": true,
-        "text": "Decline a transfer of 60000 Taka or more as mule activity."
+        "text": "Decline a transfer of 60000 Taka or more as mule activity, and keep checking the rest."
        },
        {
         "id": "R-NEW",
         "priority": 20,
         "enabled": true,
-        "text": "Hold a transfer to a payee this customer has never paid before when the amount is at least 20000 Taka, as a social engineering scam."
+        "text": "Hold a transfer to a payee this customer has never paid before when the amount is at least 20000 Taka, as a social engineering scam, and keep checking the rest."
        }
       ]
      }

@@ -176,7 +176,7 @@ def extract_outcome(t: str):
 LEAD_FILLER = re.compile(
     r"^(?:(?:if|when|whenever|where|in case|provided that|given that|then|and|so|also|"
     r"once that matches|once it matches|once this matches|if that matches|if it matches|"
-    r"in that case|if so|should|for any event|for a payment|for any payment|this rule)\b[\s,:]*)+")
+    r"in that case|if so|should|(?:this|it|the rule|this rule) (?:applies|is for|holds|fires|triggers)(?: only)?(?: (?:when|if))?|for any event|for a payment|for any payment|this rule)\b[\s,:]*)+")
 TRAIL_FILLER = re.compile(r"(?:[\s,;:]*\b(?:then|and|so|if so|in that case|in which case))+[\s,;:.]*$")
 
 
@@ -1017,6 +1017,10 @@ class Frame:
             return "event.amount", op, value
         if self.has(r"\b(?:geo|city|district|place|location|where)\b|\bmade (?:in|from)\b|\bhappened in\b|\bfrom\b"):
             return "event.geo", op or "eq", value
+        if isinstance(value, str) and value in _SEGSET and self.has(r"\bcustomer"):
+            return "event.customer.segment", op or "eq", value
+        if isinstance(value, list) and value and all(isinstance(v, str) and v in _SEGSET for v in value) and self.has(r"\bcustomer"):
+            return "event.customer.segment", op, value
         if self.has(r"\bcustomer(?:'s)? id\b|\bcustomer (?:is|number)\b"):
             return "event.customer.id", op, value
         if self.has(r"\baccount(?:'s)? (?:id|number)\b|\baccount is\b"):
@@ -1056,6 +1060,9 @@ def _has_bad(cond):
     if "not" in cond:
         return _has_bad(cond["not"])
     return bool(cond.get("_bad")) or cond.get("op") is None
+
+
+_SEGSET = {"STUDENT", "SALARIED", "BUSINESS", "ELDERLY", "EXPAT_FAMILY", "GENERAL"}
 
 
 def parse_rule_text(text: str):

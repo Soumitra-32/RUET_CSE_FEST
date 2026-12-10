@@ -127,3 +127,26 @@ def test_phrasing(text, when):
     got = parse_rule_text("If " + text + OUTCOME)
     assert got[0] == when
     assert got[1:5] == ("HOLD", "MULE_ACTIVITY", False, False)
+
+
+# Official-style wordings from Rule Language §1.7 (added 10 Dec)
+import json as _json
+from app.rulecompiler import parse_rule_text as _p
+_OFFICIAL = [
+ ('If it is not the case that both the amount is 50000 Taka or more and it is sent by RTGS, then approve it with no fraud reason and keep checking the rest.',
+  {"not": {"all": [{"fact": "event.amount", "op": "gte", "value": 50000}, {"fact": "event.rail", "op": "eq", "value": "RTGS"}]}}),
+ ('Hold it for the analysts as a social engineering scam. This applies when the amount is less than 20000 Taka and the customer is aged 60 or more. Keep checking the rest.',
+  {"all": [{"fact": "event.amount", "op": "lt", "value": 20000}, {"fact": "event.customer.age_band", "op": "eq", "value": "60+"}]}),
+ ('Approve it with no fraud reason and keep checking the rest if the customer is elderly.',
+  {"fact": "event.customer.segment", "op": "eq", "value": "ELDERLY"}),
+ ('Hold a transfer to a payee this customer has never paid before when the amount is at least 20000 Taka, as a social engineering scam, and keep checking the rest.',
+  None),
+]
+
+import pytest as _pt
+@_pt.mark.parametrize("text,want", _OFFICIAL)
+def test_official_style(text, want):
+    w, d, r, f, s, conf = _p(text)
+    assert conf
+    if want is not None:
+        assert w == want

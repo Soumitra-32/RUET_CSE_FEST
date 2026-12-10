@@ -322,7 +322,7 @@ class Store:
         self.sessions[sid] = s
         return s
 
-    def gc(self, max_idle_s=6 * 3600):
+    def gc(self, max_idle_s=72 * 3600):
         now = time.monotonic()
         for sid in [k for k, s in self.sessions.items()
                     if now - s.last_touch > max_idle_s and not s.pending]:
