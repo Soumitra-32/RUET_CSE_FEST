@@ -27,7 +27,6 @@ returns the one correct decision for every event.
 9. [Project layout](#9-project-layout)
 10. [Design decisions where the spec is silent](#10-design-decisions-where-the-spec-is-silent)
 11. [Known limitations](#11-known-limitations)
-12. [Documentation](#12-documentation)
 
 ---
 
@@ -83,8 +82,6 @@ flowchart LR
 - **Features** are generic declarations (aggregate, event types, key, window, include-current, filter)
   computed over the night's history with the exact window and "missing" semantics of Rule Language §1.6.
 
-A walkthrough with all diagrams: [`docs/TEAM_GUIDE.md`](docs/TEAM_GUIDE.md).
-
 ## 3. Compliance with the rulebook
 
 | Requirement | Where it is met |
@@ -105,10 +102,7 @@ Measured locally on the final code:
 | Check | Result |
 |---|---|
 | Night 0 replay (official file) | **46/46** |
-| Self-built Night 1 (hand-computed answers) | 583/583 |
-| Self-built test night | 54/54 |
-| pytest (compiler, phrasings, phrase dictionary, engine) | 567 passed, 20 known gaps marked `xfail` |
-| Spec-cited edge cases (`tests/edge_cases.py`) | 88/88 |
+| pytest (rule compiler, official-style phrasings, engine) | 120 passed |
 | Load: 20 parallel nights × 30-request bursts | 0 errors, p99 < 80 ms, all balances exact |
 
 ## 5. Run locally
@@ -125,12 +119,8 @@ Docker: `docker build -t night-watch . && docker run -p 8000:8000 night-watch`.
 python -m pytest -q tests/
 python tests/replay.py http://127.0.0.1:8000 tests/fixtures/Night_Watch_Night_0.json
 python tests/loadtest.py http://127.0.0.1:8000
-python tests/edge_cases.py http://127.0.0.1:8000        # writes docs/reports/EDGE_CASE_REPORT.md
-python tests/blackbox/run_demo.py --base http://127.0.0.1:8000
-python tests/check_llm.py                               # checks LLM settings; never prints the key
 ```
-Postman: import `tests/NightWatch.postman_collection.json` and set `baseUrl`.
-Out-of-order cases need near-simultaneous requests, so use `replay.py` for those.
+`replay.py` sends out-of-order waves concurrently, exactly like the grader, and grades every field.
 
 ## 7. Deployment and the 48-hour window
 1. Render → **New → Blueprint** → this repository (`render.yaml`: Docker, free plan, health check `/health`).
@@ -167,10 +157,14 @@ app/
   evaluator.py         strict all / any / not evaluation
   rulecompiler.py      English rule text → {when, decision, reason, freeze, stop}
   llm.py               optional LLM fallback with provider chain
-  phrase_dictionary.py test data: accepted wordings per keyword (not used at runtime)
-tests/                 pytest suites, replay, load test, edge cases, black-box harness, Postman, fixtures
-docs/                  team guide, implementation plan, requirements, architecture, reports
-scripts/               run_local.ps1, graphify setup
+tests/
+  test_compiler.py     rule-text → rule JSON cases (incl. Night 0 rules)
+  test_phrasings.py    official-style wordings from Rule Language §1.7
+  test_engine.py       ordering, duplicates, ledger, holds, verdicts, freeze
+  replay.py            grades a Night JSON file against a running URL
+  loadtest.py          parallel nights with request bursts
+  fixtures/            Night_Watch_Night_0.json (official)
+scripts/run_local.ps1  install, test, start and replay on Windows
 Dockerfile · render.yaml · Procfile · requirements.txt · requirements-dev.txt · .env.example
 ```
 
@@ -183,15 +177,5 @@ Dockerfile · render.yaml · Procfile · requirements.txt · requirements-dev.tx
 
 ## 11. Known limitations
 - State is in memory: a process restart loses open nights (mitigated by no redeploys and a pinger).
-- The parser is tested on 500+ phrasings in the official style, but hidden nights may use new wordings.
+- The parser is tested on the official-style wordings, but hidden nights may use new ones.
 - Features scan the night's history per event (≈3 ms/event at 1000 events), which is fine for contest sizes.
-
-## 12. Documentation
-- [`docs/TEAM_GUIDE.md`](docs/TEAM_GUIDE.md): walkthrough with diagrams and the video talk script (PDF: `docs/Night_Watch_Team_Guide.pdf`, kept locally)
-- [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md): design and plan
-- [`docs/OFFICIAL_REQUIREMENTS.md`](docs/OFFICIAL_REQUIREMENTS.md), [`docs/SYSTEM_ARCHITECTURE.md`](docs/SYSTEM_ARCHITECTURE.md)
-- [`docs/reports/`](docs/reports/): generated test and coverage reports
-- [`AGENTS.md`](AGENTS.md): code map for LLMs and agents
-
-The competition PDFs (Problem Statement, Rule Language) belong to the organizers and are not
-redistributed here.
