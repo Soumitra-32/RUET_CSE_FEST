@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: night-watch
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: LOG_LEVEL
+        value: WARNING
+      # Optional LLM fallback for rule texts the parser is unsure about:
+      # - key: ANTHROPIC_API_KEY
+      #   sync: false
