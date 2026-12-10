@@ -17,3 +17,6 @@ graphify-out/cache/
 .vscode/
 .idea/
 *.log
+
+# local-only material (docs, extra tests, guides); not part of the submission
+_archive/
